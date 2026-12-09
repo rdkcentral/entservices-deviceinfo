@@ -19,20 +19,24 @@
 
 #include "DeviceInfoImplementation.h"
 
-#include "mfrMgr.h"
 #include "rfcapi.h"
 #include "secure_wrapper.h"
-#include "exception.hpp"
-#include "host.hpp"
-#include "manager.hpp"
 #include "UtilsIarm.h"
+#include "mfrMgr.h"
+#include <unordered_map>
+
+#include "DeviceSettingsInterface.h"
 
 #include <fstream>
 #include <regex>
 #include <cstdio>
+#include <algorithm>
+#include <cctype>
 
 #define OS_DETAILS_FILE "/opt/persistent/osdetails.info"
 #define OS_DETAILS_TMP_FILE "/opt/persistent/osdetails.info.tmp"
+#define DISPLAY_BRAND_NAME_FILE "/opt/persistent/displaybrandname.info"
+#define DISPLAY_BRAND_NAME_TMP_FILE "/opt/persistent/displaybrandname.info.tmp"
 
 namespace WPEFramework {
 namespace Plugin {
@@ -113,6 +117,37 @@ namespace Plugin {
             return Core::ERROR_NONE;
         }
 
+        uint32_t WriteDisplayBrandName(const string& displayBrandName)
+        {
+         
+            std::ofstream tmp(DISPLAY_BRAND_NAME_TMP_FILE);
+            if (!tmp.is_open()) {
+                LOGERR("Failed to open displaybrandname tmp file for writing");
+                return Core::ERROR_GENERAL;
+            }
+
+            tmp << "display_brand_name=" << displayBrandName << '\n';
+            tmp.close();
+
+            if (tmp.fail()) {
+                LOGERR("Failed to write displaybrandname tmp file");
+                if (std::remove(DISPLAY_BRAND_NAME_TMP_FILE) != 0) {
+                    LOGERR("Failed to remove displaybrandname tmp file");
+                }
+                return Core::ERROR_GENERAL;
+            }
+
+            if (std::rename(DISPLAY_BRAND_NAME_TMP_FILE, DISPLAY_BRAND_NAME_FILE) != 0) {
+                    LOGERR("Failed to atomically write displaybrandname.info");   
+                    if (std::remove(DISPLAY_BRAND_NAME_TMP_FILE) != 0) {
+                        LOGERR("Failed to remove displaybrandname tmp file");
+                    }
+                    return Core::ERROR_GENERAL;
+            }
+
+            return Core::ERROR_NONE;
+        }
+
     }
 
     SERVICE_REGISTRATION(DeviceInfoImplementation, 1, 0);
@@ -120,19 +155,13 @@ namespace Plugin {
     DeviceInfoImplementation::DeviceInfoImplementation():_service(nullptr)
     {
         Utils::IARM::init();
-        try {
-            device::Manager::Initialize();
-        } catch (const device::Exception& e) {
-            TRACE(Trace::Fatal, (_T("Exception caught %s"), e.what()));
-        } catch (const std::exception& e) {
-            TRACE(Trace::Fatal, (_T("Exception caught %s"), e.what()));
-        } catch (...) {
-        }
     }
 
     DeviceInfoImplementation::~DeviceInfoImplementation()
     {
         LOGINFO("DeviceInfoImplementation destructor");
+        // Close COM-RPC link BEFORE releasing _service reference.
+        DSHelper::Close();
         if (_service != nullptr)
         {
             _service->Release();
@@ -147,7 +176,23 @@ namespace Plugin {
         _service = service;
         _service->AddRef();
 
+        // Open a single COM-RPC link to DeviceSettings (root IDeviceSettings).
+        // Sub-interfaces are acquired on demand via AcquireSubInterface<T>().
+        DSHelper::Open(service, "DeviceInfoImpl");
         return Core::ERROR_NONE;
+    }
+
+    void DeviceInfoImplementation::OnDeviceSettingsActivated()
+    {
+        // Config is loaded lazily by DSHelper::_ensureConfigLoaded() on the first
+        // accessor call. No explicit load needed here.
+        LOGINFO("DeviceInfoImplementation: DeviceSettings activated");
+    }
+
+    void DeviceInfoImplementation::OnDeviceSettingsDeactivated()
+    {
+        // DSHelper::Operational(false) already clears all config stores and handles.
+        LOGINFO("DeviceInfoImplementation: DeviceSettings deactivated");
     }
 
     Core::hresult DeviceInfoImplementation::SerialNumber(DeviceSerialNo& deviceSerialNo) const
@@ -504,19 +549,14 @@ namespace Plugin {
 
         std::list<string> list;
 
-        try {
-            const auto& aPorts = device::Host::getInstance().getAudioOutputPorts();
-            for (size_t i = 0; i < aPorts.size(); i++) {
-                list.emplace_back(aPorts.at(i).getName());
-            }
-        } catch (const device::Exception& e) {
-            TRACE(Trace::Fatal, (_T("Exception caught %s"), e.what()));
-            result = Core::ERROR_GENERAL;
-        } catch (const std::exception& e) {
-            TRACE(Trace::Fatal, (_T("Exception caught %s"), e.what()));
-            result = Core::ERROR_GENERAL;
-        } catch (...) {
-            result = Core::ERROR_GENERAL;
+        // Read from cached audio config via DSHelper — no COM-RPC round-trip needed
+        std::vector<AudioPortEntry> entries;
+        if (!DSHelper::getAudioPortEntries(entries)) {
+            LOGERR("SupportedAudioPorts: DeviceSettings config not available");
+            return Core::ERROR_UNAVAILABLE;
+        }
+        for (size_t i = 0; i < entries.size(); ++i) {
+            list.emplace_back(entries[i].name);
         }
 
         if (result == Core::ERROR_NONE) {
@@ -617,5 +657,36 @@ namespace Plugin {
         }
         return WriteOsDetails(curName, osVersion);
     }
+
+    Core::hresult DeviceInfoImplementation::DisplayBrandName(DeviceDisplayBrandName& deviceDisplayBrandName) const
+    {
+	    std::lock_guard<std::mutex> lock(_displayBrandNameMutex);
+	    deviceDisplayBrandName.displayBrandName.clear();
+        uint32_t getFileRegexResult = Core::ERROR_GENERAL;
+        std::ifstream file(DISPLAY_BRAND_NAME_FILE);
+        const string prefix = "display_brand_name=";
+        string line;
+        while (std::getline(file, line)) {
+            if (line.compare(0, prefix.size(), prefix) == 0) {
+                deviceDisplayBrandName.displayBrandName = line.substr(prefix.size());
+                getFileRegexResult = Core::ERROR_NONE;
+                break;
+            }
+        }
+	    if (getFileRegexResult != Core::ERROR_NONE) {
+		    LOGINFO("DisplayBrandName: display_brand_name key not found during read (file missing or key absent).");
+	    }
+	    return Core::ERROR_NONE;
+    }
+
+     Core::hresult DeviceInfoImplementation::DisplayBrandName(const string &displayBrandName)
+     {
+	    std::lock_guard<std::mutex> lock(_displayBrandNameMutex);
+	    if (displayBrandName.find('\n') != string::npos) {
+		    LOGERR("DisplayBrandName: value must not contain a newline");
+		    return Core::ERROR_BAD_REQUEST;
+	    }
+	    return WriteDisplayBrandName(displayBrandName);
+     }
 }
 }

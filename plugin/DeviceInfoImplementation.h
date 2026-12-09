@@ -29,9 +29,15 @@
 #include <core/core.h>
 #include <mutex>
 
+#include "DeviceSettingsInterface.h"
+
 namespace WPEFramework {
 namespace Plugin {
-    class DeviceInfoImplementation : public Exchange::IDeviceInfo, public Exchange::IConfiguration {
+    class DeviceInfoImplementation
+        : public Exchange::IDeviceInfo
+        , public Exchange::IConfiguration
+        , public DSHelper
+    {
     public:
         // We do not allow this plugin to be copied !!
         DeviceInfoImplementation();
@@ -71,15 +77,25 @@ namespace Plugin {
         Core::hresult OsName(const string &osName) override;
         Core::hresult OsVersion(DeviceOsVersion& deviceOsVersion) const override;
         Core::hresult OsVersion(const string &osVersion) override;
+	    Core::hresult DisplayBrandName(DeviceDisplayBrandName& deviceDisplayBrandName) const override;
+        Core::hresult DisplayBrandName(const string &displayBrandName) override;
 
         // IConfiguration interface
         uint32_t Configure(PluginHost::IShell* service) override;
 
     private:
+        // _service must be declared before any #ifdef block so the
+        // constructor initialisation order matches member declaration order.
         PluginHost::IShell* _service;
         mutable string _cachedDeviceID;
         mutable bool _deviceIDCached { false };
         mutable std::mutex _osPropertiesMutex;
+	    mutable std::mutex _displayBrandNameMutex;
+
+    protected:
+        // DSHelper lifecycle callbacks.
+        void OnDeviceSettingsActivated() override;
+        void OnDeviceSettingsDeactivated() override;
     };
 }
 }
