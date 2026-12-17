@@ -51,6 +51,16 @@ if(RDK_SERVICES_L1_TEST)
     add_subdirectory(Tests/L1Tests)
 endif()
 
+set(BUILD_REFERENCE "" CACHE STRING "Commit hash used to build the plugin")
+set(PLUGIN_VERSION "" CACHE STRING "Plugin version tag")
+
+if(BUILD_REFERENCE)
+    add_definitions(-DBUILD_REFERENCE=${BUILD_REFERENCE})
+endif()
+if(PLUGIN_VERSION)
+    add_definitions(-DPLUGIN_VERSION=${PLUGIN_VERSION})
+endif()
+
 if(PLUGIN_DEVICEINFO)
     add_subdirectory(plugin)
 endif()
