@@ -104,7 +104,7 @@ namespace WPEFramework
                 if (audioConfigure != nullptr) {
                     uint32_t audioResult = audioConfigure->Configure(_service);
                     if (audioResult != Core::ERROR_NONE) {
-                        message = _T("DeviceAudioCapabilities could not be configured"); #issue5
+                        message = _T("DeviceAudioCapabilities could not be configured"); //issue5
                     }
                     audioConfigure->Release();
                 }
@@ -114,7 +114,7 @@ namespace WPEFramework
                 if (videoConfigure != nullptr) {
                     uint32_t videoResult = videoConfigure->Configure(_service);
                     if (videoResult != Core::ERROR_NONE) {
-                        message = _T("DeviceVideoCapabilities could not be configured"); #issue5
+                        message = _T("DeviceVideoCapabilities could not be configured"); //issue5
                     }
                     videoConfigure->Release();
                 }
