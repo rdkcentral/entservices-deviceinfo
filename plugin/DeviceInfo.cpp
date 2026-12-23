@@ -156,7 +156,7 @@ namespace WPEFramework
 
             // Stop processing:
             RPC::IRemoteConnection* connection = service->RemoteConnection(_connectionId);
-            uint32_t result = _deviceInfo->Release();
+            VARIABLE_IS_NOT_USED uint32_t result = _deviceInfo->Release();
 
             _deviceInfo = nullptr;
 
