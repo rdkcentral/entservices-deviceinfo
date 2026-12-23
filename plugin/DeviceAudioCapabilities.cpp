@@ -50,7 +50,7 @@ namespace Plugin {
 
     uint32_t DeviceAudioCapabilities::Configure(PluginHost::IShell* service)
     {
-        return DSHelper::Open(service, "DeviceAudioCaps");
+        return DSHelper::Open(service, "DeviceAudioCaps"); #issue 5
     }
 
     Core::hresult DeviceAudioCapabilities::AudioCapabilities(const string& audioPort, Exchange::IDeviceAudioCapabilities::IAudioCapabilityIterator*& audioCapabilities, bool& success) const
