@@ -52,8 +52,7 @@ namespace Plugin {
 
     uint32_t DeviceVideoCapabilities::Configure(PluginHost::IShell* service)
     {
-        DSHelper::Open(service, "DeviceVideoCaps");
-        return Core::ERROR_NONE;
+        return DSHelper::Open(service, "DeviceVideoCaps"); //issue5
     }
 
     Core::hresult DeviceVideoCapabilities::SupportedVideoDisplays(RPC::IStringIterator*& supportedVideoDisplays, bool& success) const

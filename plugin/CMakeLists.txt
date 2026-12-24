@@ -17,6 +17,9 @@
 
 set(PLUGIN_NAME DeviceInfo)
 
+if(NOT DEFINED CXX_STD OR CXX_STD STREQUAL "")
+    set(CXX_STD 11)
+endif()
 
 set(MODULE_NAME ${NAMESPACE}${PLUGIN_NAME})
 set(PLUGIN_IMPLEMENTATION ${MODULE_NAME}Implementation)
@@ -36,7 +39,7 @@ add_library(${MODULE_NAME} SHARED
         Module.cpp)
 
 set_target_properties(${MODULE_NAME} PROPERTIES
-        CXX_STANDARD 11
+        CXX_STANDARD ${CXX_STD} #issue8
         CXX_STANDARD_REQUIRED YES)
 
 target_link_libraries(${MODULE_NAME}
@@ -60,7 +63,7 @@ target_include_directories(${PLUGIN_IMPLEMENTATION} PRIVATE
         ${IARMBUS_INCLUDE_DIRS})
 
 set_target_properties(${PLUGIN_IMPLEMENTATION} PROPERTIES
-        CXX_STANDARD 11
+        CXX_STANDARD ${CXX_STD} //issue 8
         CXX_STANDARD_REQUIRED YES)
 
 set_source_files_properties(
