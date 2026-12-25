@@ -110,7 +110,9 @@ namespace Plugin {
                 << "os_version=" << osVersion << '\n';
             tmp.close();
             if (std::rename(OS_DETAILS_TMP_FILE, OS_DETAILS_FILE) != 0) {
-                std::remove(OS_DETAILS_TMP_FILE);
+                if (std::remove(OS_DETAILS_TMP_FILE) != 0) {
+                    LOGERR("Failed to remove osdetails tmp file");
+                }
                 LOGERR("Failed to atomically write osdetails.info");
                 return Core::ERROR_GENERAL;
             }
