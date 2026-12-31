@@ -138,68 +138,81 @@ namespace WPEFramework
     void DeviceInfo::Deinitialize(PluginHost::IShell* service)
     {
         ASSERT(_service == service);
-        ASSERT(_deviceInfo != nullptr);
-        ASSERT(_deviceAudioCapabilities != nullptr);
-        ASSERT(_deviceVideoCapabilities != nullptr);
 
         SYSLOG(Logging::Shutdown, (string(_T("DeviceInfo::Deinitialize"))));
 
-        if (nullptr != _deviceInfo && nullptr != _deviceAudioCapabilities && nullptr != _deviceVideoCapabilities)
+        // Each Root<>() result may have succeeded independently, so release them
+        // one by one, in reverse order of acquisition (video, audio, deviceInfo).
+        if (nullptr != _deviceVideoCapabilities)
+        {
+            Exchange::JDeviceVideoCapabilities::Unregister(*this);
+            _deviceVideoCapabilities->Release();
+            _deviceVideoCapabilities = nullptr;
+        }
+
+        if (nullptr != _deviceAudioCapabilities)
         {
             Exchange::JDeviceAudioCapabilities::Unregister(*this);
             _deviceAudioCapabilities->Release();
             _deviceAudioCapabilities = nullptr;
+        }
 
-            Exchange::JDeviceVideoCapabilities::Unregister(*this);
-            _deviceVideoCapabilities->Release();
-            _deviceVideoCapabilities = nullptr;
-
+        if (nullptr != _deviceInfo)
+        {
             Exchange::JDeviceInfo::Unregister(*this);
+        }
 
-            if (configure != nullptr)
-            {
-                configure->Release();
-                configure = nullptr;
-            }
+        if (nullptr != configure)
+        {
+            configure->Release();
+            configure = nullptr;
+        }
 
-            // Stop processing:
-            RPC::IRemoteConnection* connection = service->RemoteConnection(_connectionId);
+        // Stop processing:
+        RPC::IRemoteConnection* connection = (nullptr != _service) ? _service->RemoteConnection(_connectionId) : nullptr;
+
+        if (nullptr != _deviceInfo)
+        {
             VARIABLE_IS_NOT_USED uint32_t result = _deviceInfo->Release();
-
             _deviceInfo = nullptr;
 
             // It should have been the last reference we are releasing,
             // so it should endup in a DESTRUCTION_SUCCEEDED, if not we
             // are leaking...
             ASSERT(result == Core::ERROR_DESTRUCTION_SUCCEEDED);
+        }
 
-            // If this was running in a (container) process...
-            if (nullptr != connection)
+        // If this was running in a (container) process...
+        if (nullptr != connection)
+        {
+            // Lets trigger the cleanup sequence for
+            // out-of-process code. Which will guard
+            // that unwilling processes, get shot if
+            // not stopped friendly :-)
+            try
             {
-                // Lets trigger the cleanup sequence for
-                // out-of-process code. Which will guard
-                // that unwilling processes, get shot if
-                // not stopped friendly :-)
-                try
-                {
-                    connection->Terminate();
-                    // Log success if needed
-                    LOGWARN("Connection terminated successfully.");
-                }
-                catch (const std::exception& e)
-                {
-                    std::string errorMessage = "Failed to terminate connection: ";
-                    errorMessage += e.what();
-                    LOGWARN("%s",errorMessage.c_str());
-               }
-
-               connection->Release();
+                connection->Terminate();
+                // Log success if needed
+                LOGWARN("Connection terminated successfully.");
             }
+            catch (const std::exception& e)
+            {
+                std::string errorMessage = "Failed to terminate connection: ";
+                errorMessage += e.what();
+                LOGWARN("%s",errorMessage.c_str());
+            }
+
+            connection->Release();
         }
 
         _connectionId = 0;
-        _service->Release();
-        _service = nullptr;
+
+        if (nullptr != _service)
+        {
+            _service->Release();
+            _service = nullptr;
+        }
+
         SYSLOG(Logging::Shutdown, (string(_T("Deviceinfo de-initialised"))));
     }
 
