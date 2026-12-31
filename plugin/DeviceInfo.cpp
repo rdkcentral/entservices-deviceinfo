@@ -156,7 +156,11 @@ namespace WPEFramework
 
             Exchange::JDeviceInfo::Unregister(*this);
 
-            configure->Release();
+            if (configure != nullptr)
+            {
+                configure->Release();
+                configure = nullptr;
+            }
 
             // Stop processing:
             RPC::IRemoteConnection* connection = service->RemoteConnection(_connectionId);

@@ -67,7 +67,7 @@ namespace WPEFramework
                 Exchange::IDeviceInfo* _deviceInfo{};
                 Exchange::IDeviceAudioCapabilities* _deviceAudioCapabilities{};
                 Exchange::IDeviceVideoCapabilities* _deviceVideoCapabilities{};
-                Exchange::IConfiguration* configure;
+                Exchange::IConfiguration* configure{};
        };
     } // namespace Plugin
 } // namespace WPEFramework
