@@ -89,6 +89,7 @@ namespace Plugin {
         PluginHost::IShell* _service;
         mutable string _cachedDeviceID;
         mutable bool _deviceIDCached { false };
+        mutable std::mutex _deviceIdMutex;
         mutable std::mutex _osPropertiesMutex;
 	    mutable std::mutex _displayBrandNameMutex;
 

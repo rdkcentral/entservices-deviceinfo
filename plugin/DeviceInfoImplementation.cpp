@@ -569,11 +569,16 @@ namespace Plugin {
 
     Core::hresult DeviceInfoImplementation::DeviceId(DeviceIdInfo& deviceIdInfo) const
     {
-        if (_deviceIDCached) {
-            deviceIdInfo.deviceId = _cachedDeviceID;
-            return Core::ERROR_NONE;
+        {
+            std::lock_guard<std::mutex> lock(_deviceIdMutex);
+            if (_deviceIDCached) {
+                deviceIdInfo.deviceId = _cachedDeviceID;
+                return Core::ERROR_NONE;
+            }
         }
 
+        // The lock is not held while computing: concurrent first calls may both
+        // compute, but they yield the same value, so the duplicate write is harmless.
         DeviceSerialNo deviceSerialNo;
         Core::hresult result = SerialNumber(deviceSerialNo);
         if (result == Core::ERROR_NONE) {
@@ -597,6 +602,7 @@ namespace Plugin {
                 }
             }
 
+            std::lock_guard<std::mutex> lock(_deviceIdMutex);
             _cachedDeviceID = deviceIdInfo.deviceId;
             _deviceIDCached = true;
         }
